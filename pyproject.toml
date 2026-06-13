@@ -1,0 +1,46 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "runalytics"
+version = "0.1.0"
+description = "A data-driven approach to running, from your own FIT files"
+requires-python = ">=3.12"
+dependencies = [
+    "fitparse>=1.2",
+    "click>=8.1",
+    "rich>=13.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "mypy>=1.8",
+    "ruff>=0.4",
+]
+
+[project.scripts]
+runalytics = "runalytics.cli.main:cli"
+
+[tool.pytest.ini_options]
+testpaths = ["runalytics"]
+filterwarnings = [
+    # fitparse uses the deprecated datetime.utcfromtimestamp internally.
+    "ignore:datetime.datetime.utcfromtimestamp:DeprecationWarning:fitparse.processors",
+]
+
+[tool.ruff]
+line-length = 99
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+
+[[tool.mypy.overrides]]
+module = ["fitparse.*"]
+ignore_missing_imports = true

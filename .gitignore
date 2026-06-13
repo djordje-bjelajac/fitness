@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+out/
+
+# Personal activity data — not tracked
+data/
