@@ -1,6 +1,15 @@
 from dataclasses import dataclass, field
 from datetime import datetime
+from enum import Enum
 from uuid import uuid4
+
+
+class Effort(Enum):
+    """Training effort level, mapped to the athlete's own pace bands."""
+
+    EASY = "easy"
+    STEADY = "steady"
+    TEMPO = "tempo"
 
 
 @dataclass(frozen=True)
@@ -73,3 +82,26 @@ class RunRecommendations:
     typical_run_km: float
     pace_bands: PaceBands | None
     trend_min_km_per_week: float | None
+
+
+@dataclass(frozen=True)
+class KilometerSplit:
+    """One segment of a pace plan. The final segment may be shorter than 1 km."""
+
+    index: int
+    distance_km: float
+    pace_min_km: float
+    cumulative_seconds: float
+
+
+@dataclass(frozen=True)
+class PacePlan:
+    """A per-kilometer pace plan for a target distance at a chosen effort."""
+
+    effort: Effort
+    distance_km: float
+    target_pace_min_km: float
+    split_pct: float
+    total_seconds: float
+    hr_target: float | None
+    splits: list[KilometerSplit]

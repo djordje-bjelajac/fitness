@@ -1,6 +1,6 @@
 from runalytics.domain import analysis
-from runalytics.domain.exceptions import NoActivitiesError
-from runalytics.domain.models import Run, RunRecommendations
+from runalytics.domain.exceptions import InvalidDistanceError, NoActivitiesError
+from runalytics.domain.models import Effort, PacePlan, Run, RunRecommendations
 from runalytics.domain.ports.activity_source import ActivitySource
 
 
@@ -25,3 +25,17 @@ class RecommendationService:
         if not runs:
             raise NoActivitiesError("No runs available to analyze.")
         return analysis.recommend(runs)
+
+    def pace_plan(
+        self,
+        distance_km: float,
+        effort: Effort = Effort.EASY,
+        split_pct: float = analysis.DEFAULT_SPLIT_PCT,
+    ) -> PacePlan:
+        """Build a per-km pace plan for the next run of `distance_km`."""
+        if distance_km <= 0:
+            raise InvalidDistanceError("Distance must be greater than zero.")
+        runs = self._activity_source.load()
+        if not runs:
+            raise NoActivitiesError("No runs available to analyze.")
+        return analysis.plan_pace(runs, distance_km, effort, split_pct)

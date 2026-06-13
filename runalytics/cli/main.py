@@ -3,6 +3,7 @@ from pathlib import Path
 import click
 
 from runalytics.bootstrap import DEFAULT_DATA_DIR, create_app
+from runalytics.cli.pace import pace
 from runalytics.cli.recommend import recommend
 from runalytics.cli.runs import runs
 
@@ -24,3 +25,4 @@ def cli(ctx: click.Context, data_dir: Path) -> None:
 
 cli.add_command(runs)
 cli.add_command(recommend)
+cli.add_command(pace)

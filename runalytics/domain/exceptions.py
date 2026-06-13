@@ -8,3 +8,7 @@ class ActivityLoadError(RunalyticsError):
 
 class NoActivitiesError(RunalyticsError):
     """Raised when no activities are available to analyze."""
+
+
+class InvalidDistanceError(RunalyticsError):
+    """Raised when a requested distance is not positive."""
