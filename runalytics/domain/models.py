@@ -36,6 +36,7 @@ class TrackPoint:
     altitude_m: float | None
     latitude: float | None
     longitude: float | None
+    cadence: int | None = None  # full steps per minute (Strava reports per-leg)
 
 
 @dataclass
@@ -92,6 +93,39 @@ class KilometerSplit:
     distance_km: float
     pace_min_km: float
     cumulative_seconds: float
+
+
+@dataclass(frozen=True)
+class TrackSummary:
+    """Stream-derived aggregates for a run, computed by domain analysis."""
+
+    avg_pace_min_km: float | None
+    avg_heart_rate: float | None
+    max_heart_rate: float | None
+    avg_power: float | None
+    elevation_gain_m: float
+
+
+@dataclass(frozen=True)
+class RemoteActivity:
+    """A provider-agnostic carrier of one fetched activity.
+
+    `raw_json` is the opaque provider payload as a string, so the command side
+    can move an activity from fetch to storage without parsing provider shapes.
+    """
+
+    external_id: str
+    start_time: datetime
+    raw_json: str
+
+
+@dataclass(frozen=True)
+class ImportResult:
+    """Acknowledgement of an import command, for CLI reporting."""
+
+    fetched: int
+    imported: int
+    skipped: int
 
 
 @dataclass(frozen=True)

@@ -16,6 +16,8 @@ from runalytics.domain.models import (
     PacePlan,
     Run,
     RunRecommendations,
+    TrackPoint,
+    TrackSummary,
 )
 
 # Plausible running-pace window (min/km), used to discard GPS noise, stops, and
@@ -37,6 +39,30 @@ RIEGEL_EXPONENT = 1.06
 
 # Default negative-split spread, as a percentage of target pace.
 DEFAULT_SPLIT_PCT = 2.0
+
+
+def summarize_track(track: list[TrackPoint], distance_m: float, duration_s: float) -> TrackSummary:
+    """Pure stream aggregation: avg pace, avg/max HR, avg power, elevation gain.
+
+    Each field is None (or 0.0 for elevation) when the underlying data is absent,
+    consistent with the sparse-data handling elsewhere in the domain.
+    """
+    heart_rates = [p.heart_rate for p in track if p.heart_rate is not None]
+    powers = [p.power for p in track if p.power is not None]
+
+    elevation_gain = 0.0
+    altitudes = [p.altitude_m for p in track if p.altitude_m is not None]
+    for previous, current in zip(altitudes, altitudes[1:]):
+        if current > previous:
+            elevation_gain += current - previous
+
+    return TrackSummary(
+        avg_pace_min_km=units.pace_from_distance_time(distance_m, duration_s),
+        avg_heart_rate=sum(heart_rates) / len(heart_rates) if heart_rates else None,
+        max_heart_rate=float(max(heart_rates)) if heart_rates else None,
+        avg_power=sum(powers) / len(powers) if powers else None,
+        elevation_gain_m=elevation_gain,
+    )
 
 
 def _quantile(sorted_values: list[float], q: float) -> float:

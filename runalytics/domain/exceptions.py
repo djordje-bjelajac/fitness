@@ -12,3 +12,19 @@ class NoActivitiesError(RunalyticsError):
 
 class InvalidDistanceError(RunalyticsError):
     """Raised when a requested distance is not positive."""
+
+
+class ConfigError(RunalyticsError):
+    """Raised when credentials configuration is missing or invalid."""
+
+
+class StravaAuthError(RunalyticsError):
+    """Raised when Strava OAuth or token refresh fails."""
+
+
+class StravaApiError(RunalyticsError):
+    """Raised when a non-auth Strava API call fails (includes rate limiting)."""
+
+
+class ActivityImportError(RunalyticsError):
+    """Raised when importing activities fails."""

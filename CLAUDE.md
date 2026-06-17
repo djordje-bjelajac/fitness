@@ -27,6 +27,9 @@ unclear here, check musikbox.
 .venv/bin/runalytics runs             # run log table
 .venv/bin/runalytics recommend        # distance/pace recommendations
 .venv/bin/runalytics --data DIR runs  # alternate data directory
+.venv/bin/runalytics auth --client-id ID --client-secret SECRET  # one-time Strava OAuth
+.venv/bin/runalytics import [--full]                  # pull runs from Strava → data/strava/
+.venv/bin/runalytics --source strava recommend        # analyze imported Strava runs
 .venv/bin/python -m pytest            # all tests
 .venv/bin/python -m pytest runalytics/domain/test_analysis.py::test_pace_bands_robust_to_one_slow_walking_run
 .venv/bin/mypy runalytics/            # type check (strict)
@@ -53,14 +56,28 @@ domain ← services ← adapters/cli. Never inward.**
   - `fit_activity_source.py` — `FitActivitySource(data_dir)`, decodes `*_run.fit`.
   - `fake_activity_source.py` — `FakeActivitySource(runs)` for tests/dev.
 - `services/` — orchestration; depends only on domain ports, never concrete adapters.
-  `RecommendationService` is the **query side** (CQS): `list_runs()`, `recommend()`.
+  - `RecommendationService` — **query side** (CQS): `list_runs()`, `recommend()`, `pace_plan()`.
+  - `ImportService` — **command side**: `import_new()` fetches from Strava and persists
+    locally. Mirrors musikbox's download→store→analyze split.
+- `config/` — `StravaConfig` (client id/secret + refresh token) loaded from / saved to
+  `~/.config/runalytics/` with `0o600` perms. **Secrets never committed, never logged.**
 - `cli/` — thin Click commands; `main.py` calls `bootstrap.create_app()` and stores
   the `App` on the Click context. All Rich output lives here; services return domain
   objects, never formatted strings.
-- `bootstrap.py` — single place that builds the object graph (adapters → services).
+- `bootstrap.py` — builds the object graph; a global `--source fit|strava` selects the
+  read adapter, and `ImportService` is wired only when Strava credentials are configured.
 
-CQS note: everything today is read-only (queries). When write operations appear
-(e.g. a training log, persisted plans), keep command and query methods separate.
+### Strava import (CQS command side)
+
+The Strava integration is **adapters only** behind existing ports — domain and query
+services are untouched bar one additive field (`TrackPoint.cadence`). `import` writes
+raw activity JSON to `data/strava/<id>.json` (faithful, idempotent by id); `--source
+strava` reads them back via `StravaJsonActivitySource`. All HTTP/OAuth/JSON-shape
+knowledge stays in `adapters/strava_*` (stdlib `urllib`, no new deps). Strava reports
+running cadence **per-leg** — the mapper doubles it to full steps/min. Adapter tests use
+inline JSON fixtures / stubbed `urlopen`, never the network.
+
+CQS note: `import` is the only write/command. Keep command and query methods separate.
 
 ## Data
 
