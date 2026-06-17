@@ -49,6 +49,14 @@ class ImportResult {
     +int skipped
 }
 
+class TrackSummary {
+    +float|None avg_pace_min_km
+    +float|None avg_heart_rate
+    +float|None max_heart_rate
+    +float|None avg_power
+    +float elevation_gain_m
+}
+
 class StravaConfig {
     +str client_id
     +str client_secret
@@ -87,6 +95,7 @@ RemoteActivity --> Run : mapped to (by mapper)
 StravaApiClient --> StravaConfig : authenticates with
 StravaApiClient --> RemoteActivity : produces
 StravaJsonActivitySource --> Run : reads & maps to
+TrackSummary --> Run : aggregates into (via summarize_track)
 ```
 
 ## Approach
@@ -135,6 +144,7 @@ StravaJsonActivitySource --> Run : reads & maps to
 4. `StravaJsonActivitySource` depends on the store directory and a pure `strava_mapper` module.
 5. `RecommendationService` (unchanged) depends only on `ActivitySource`.
 6. `bootstrap.create_app` builds either `FitActivitySource` or `StravaJsonActivitySource` (by `--source`), and the command-side `ImportService` (`StravaApiClient` + `JsonActivityStore`).
+7. `parse_strava_datetime` (a module-level helper in `strava_api_client`) is the single Strava-timestamp parser, reused by `strava_mapper` and `json_activity_store` so the naive-UTC parsing rule lives in one place.
 
 ### Layered Architecture
 1. CLI Layer (`cli/`): `auth`, `import` commands + existing query commands; argument parsing and Rich output only.
@@ -174,9 +184,9 @@ StravaJsonActivitySource --> Run : reads & maps to
 1. Responsibility: hold Strava credentials and locate the home-dir config + token cache.
 2. Attributes: `client_id: str`, `client_secret: str`, `refresh_token: str`.
 3. Methods:
-   - `load(config_dir: Path) -> StravaConfig`: read `~/.config/runalytics/strava.json`; raise `ConfigError` if absent/incomplete.
-   - `save(config_dir: Path, ...) -> None`: write the config file with `0o600` permissions, creating the directory.
-   - Default `config_dir` resolves to `~/.config/runalytics` (override for tests).
+   - classmethod `load(config_dir: Path = DEFAULT_CONFIG_DIR) -> StravaConfig`: read `<config_dir>/strava.json`; raise `ConfigError` if absent/incomplete/malformed.
+   - instance `save(config_dir: Path = DEFAULT_CONFIG_DIR) -> Path`: write the config file with `0o600` permissions, creating the directory; return the written path (used by the `auth` CLI to report the location).
+   - module-level `token_cache_path(config_dir: Path = DEFAULT_CONFIG_DIR) -> Path` and `DEFAULT_CONFIG_DIR = ~/.config/runalytics` (override for tests).
 
 ### Implement Auth Helper - StravaAuth (`runalytics/adapters/strava_auth.py`)
 1. Responsibility: turn credentials into a valid bearer access token; perform the one-time code exchange.
@@ -204,13 +214,13 @@ StravaJsonActivitySource --> Run : reads & maps to
 2. Methods:
    - `save(external_id, raw_json)`: write `<store_dir>/<external_id>.json` (create dir; atomic write).
    - `existing_ids()`: set of stem names of `*.json` in the store dir.
-   - `latest_start_time()`: parse stored activities' start times, return the max, or `None` when empty.
+   - `latest_start_time()`: parse stored activities' start times (via the shared `parse_strava_datetime`), return the max, or `None` when empty.
 3. Dependency Injection: `store_dir: Path` (default `data/strava`).
 
 ### Implement Mapper - strava_mapper (`runalytics/adapters/strava_mapper.py`)
 1. Responsibility: pure transform of one bundled Strava JSON object → `Run` (no I/O).
 2. Method `to_run(raw_json: str) -> Run`:
-   - Parse JSON; read summary fields (id, start_date UTC, distance m, elapsed/moving time s, total calories).
+   - Parse JSON; read summary fields (id, start_date UTC via the shared `parse_strava_datetime`, distance m, elapsed/moving time s, total calories).
    - Build `track`: zip the per-type streams by index → `TrackPoint`s; `timestamp = start_time + time_offset`; `latlng` → latitude/longitude (decimal degrees, no semicircle conversion); `velocity_smooth` → `speed_mps`; `cadence` → `cadence * 2` (steps/min); `watts` → `power`; `heartrate` → `heart_rate`; `altitude` → `altitude_m`; tolerate missing streams (set `None`).
    - Compute summary aggregates via the shared domain helper `summarize_track` (avg pace from distance/time, avg/max HR, avg power, elevation gain).
    - `source = f"strava:{id}"`; return fully-populated `Run`.
@@ -251,10 +261,10 @@ StravaJsonActivitySource --> Run : reads & maps to
 3. Logic: call `ctx.obj.import_service.import_new(full)`; render `ImportResult` (e.g. "Imported N new runs, skipped M") via Rich; catch `RunalyticsError` → exit non-zero.
 
 ### Update Wiring - bootstrap & main (`runalytics/bootstrap.py`, `runalytics/cli/main.py`)
-1. `App` gains `import_service: ImportService | None` (None when credentials absent).
-2. `create_app(data_dir, source="fit", config_dir=~/.config/runalytics)`:
+1. `App` gains `import_service: ImportService | None = None` (defaults to None so query-only constructors/tests need not pass it; set when credentials are present).
+2. `create_app(data_dir, source="fit", config_dir=DEFAULT_CONFIG_DIR)`:
    - Read source: `source == "strava"` → `StravaJsonActivitySource(data_dir/"strava")`; else `FitActivitySource(data_dir)`.
-   - Command side: if `StravaConfig.load` succeeds, build `StravaAuth` → `StravaApiClient` + `JsonActivityStore(data_dir/"strava")` → `ImportService`; else `import_service = None`.
+   - Command side: delegate to a private `_create_import_service(store_dir, config_dir)` helper that returns an `ImportService` when `StravaConfig.load` succeeds (build `StravaAuth` → `StravaApiClient` + `JsonActivityStore`), else `None`.
 3. `main.cli` gains a global `--source [fit|strava]` option (default `fit`); registers `auth` and `import` commands; `import` errors clearly if `import_service is None` (run `auth` first).
 
 ## Norms
