@@ -73,9 +73,16 @@ class PaceBands:
 
 @dataclass(frozen=True)
 class RunRecommendations:
-    """A data-driven plan for upcoming runs, derived from run history."""
+    """A data-driven plan for upcoming runs, derived from run history.
+
+    Metrics are computed over a recency window (`window_weeks`) so they reflect
+    current fitness; `run_count` is the full history, `windowed_run_count` the
+    subset actually analyzed.
+    """
 
     run_count: int
+    windowed_run_count: int
+    window_weeks: int | None
     weekly_volume_km: float
     weekly_target_km: float
     longest_km: float

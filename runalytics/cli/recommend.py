@@ -11,13 +11,21 @@ console = Console()
 
 
 @click.command()
+@click.option(
+    "--weeks",
+    type=int,
+    default=8,
+    show_default=True,
+    help="Recency window for the metrics; 0 uses your entire history.",
+)
 @click.pass_context
-def recommend(ctx: click.Context) -> None:
+def recommend(ctx: click.Context, weeks: int) -> None:
     """Show data-driven distance and pace recommendations for upcoming runs."""
     service = ctx.obj.recommendation_service
+    window = None if weeks <= 0 else weeks
 
     try:
-        rec = service.recommend()
+        rec = service.recommend(window_weeks=window)
     except RunalyticsError as e:
         console.print(f"[bold red]Error:[/] {e}")
         raise SystemExit(1) from e
@@ -26,7 +34,14 @@ def recommend(ctx: click.Context) -> None:
 
 
 def _print_recommendations(rec: RunRecommendations) -> None:
-    header = f"[bold]{rec.run_count}[/] runs · ~[bold]{rec.weekly_volume_km:.1f}[/] km/week"
+    if rec.window_weeks is not None:
+        scope = (
+            f"last [bold]{rec.window_weeks}[/] wks · "
+            f"[bold]{rec.windowed_run_count}[/] of {rec.run_count} runs"
+        )
+    else:
+        scope = f"[bold]{rec.run_count}[/] runs (all-time)"
+    header = f"{scope} · ~[bold]{rec.weekly_volume_km:.1f}[/] km/week"
     console.print(Panel(header, title="Your training so far", expand=False))
 
     if rec.pace_bands is not None:
@@ -84,8 +99,8 @@ def _print_recommendations(rec: RunRecommendations) -> None:
     else:
         console.print("[bold]Trend:[/] need a few more runs to read a pace trend.")
 
-    if rec.run_count < 8:
+    if rec.windowed_run_count < 8:
         console.print(
-            "\n[dim]Short history — these are conservative and will tighten as you log "
-            "more runs (especially heart rate, which Strava records only sparsely).[/dim]"
+            "\n[dim]Few runs in this window — these are conservative. Widen with "
+            "--weeks (0 = all-time) or log more runs to tighten them.[/dim]"
         )

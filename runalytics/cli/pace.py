@@ -26,13 +26,21 @@ console = Console()
     show_default=True,
     help="Negative-split spread as a percentage (0 = even pace).",
 )
+@click.option(
+    "--weeks",
+    type=int,
+    default=8,
+    show_default=True,
+    help="Recency window for the pace bands; 0 uses your entire history.",
+)
 @click.pass_context
-def pace(ctx: click.Context, distance: float, effort: str, split_pct: float) -> None:
+def pace(ctx: click.Context, distance: float, effort: str, split_pct: float, weeks: int) -> None:
     """Recommend a per-kilometer pace plan for your next DISTANCE-km run."""
     service = ctx.obj.recommendation_service
+    window = None if weeks <= 0 else weeks
 
     try:
-        plan = service.pace_plan(distance, Effort(effort), split_pct)
+        plan = service.pace_plan(distance, Effort(effort), split_pct, window_weeks=window)
     except RunalyticsError as e:
         console.print(f"[bold red]Error:[/] {e}")
         raise SystemExit(1) from e

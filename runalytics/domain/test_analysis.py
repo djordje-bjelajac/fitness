@@ -200,6 +200,63 @@ def test_plan_pace_hr_target_from_nearest_band() -> None:
     assert easy.hr_target is None
 
 
+def test_recent_runs_filters_to_window_and_none_returns_all() -> None:
+    base = datetime(2026, 1, 1)
+    runs = [
+        _run_at_speed(base, 20.0, 6.0),
+        _run_at_speed(base + timedelta(weeks=18), 5.0, 6.0),
+        _run_at_speed(base + timedelta(weeks=20), 5.0, 6.0),
+    ]
+
+    recent = analysis.recent_runs(runs, 8)
+
+    assert [r.distance_km for r in recent] == [5.0, 5.0]  # the 20 km run is excluded
+    assert analysis.recent_runs(runs, None) == runs
+
+
+def test_recommend_windows_volume_and_longest_to_recent() -> None:
+    base = datetime(2026, 1, 1)
+    runs = [
+        _run_at_speed(base, 20.0, 6.0),  # old long run, outside the window
+        _run_at_speed(base + timedelta(weeks=18), 5.0, 6.0),
+        _run_at_speed(base + timedelta(weeks=20), 5.0, 6.0),
+    ]
+
+    rec = analysis.recommend(runs, window_weeks=8)
+
+    assert rec.run_count == 3
+    assert rec.windowed_run_count == 2
+    assert rec.window_weeks == 8
+    assert rec.longest_km == 5.0  # 20 km run excluded from the target
+
+
+def test_recommend_all_time_includes_old_runs() -> None:
+    base = datetime(2026, 1, 1)
+    runs = [
+        _run_at_speed(base, 20.0, 6.0),
+        _run_at_speed(base + timedelta(weeks=20), 5.0, 6.0),
+    ]
+
+    rec = analysis.recommend(runs, window_weeks=None)
+
+    assert rec.windowed_run_count == 2
+    assert rec.window_weeks is None
+    assert rec.longest_km == 20.0
+
+
+def test_plan_pace_uses_only_recent_runs_for_bands() -> None:
+    base = datetime(2026, 1, 1)
+    runs = [
+        _run_at_speed(base, 5.0, 9.0),  # old and slow
+        _run_at_speed(base + timedelta(weeks=20), 5.0, 5.0),  # recent and fast
+    ]
+
+    windowed = analysis.plan_pace(runs, 5.0, Effort.STEADY, split_pct=0.0, window_weeks=8)
+    all_time = analysis.plan_pace(runs, 5.0, Effort.STEADY, split_pct=0.0, window_weeks=None)
+
+    assert windowed.target_pace_min_km < all_time.target_pace_min_km
+
+
 def test_plan_pace_raises_without_usable_pace_data() -> None:
     run = Run(
         id=RunId(),

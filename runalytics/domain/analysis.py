@@ -6,6 +6,7 @@ fitness rather than generic training tables.
 """
 
 import math
+from datetime import timedelta
 
 from runalytics.domain import units
 from runalytics.domain.exceptions import NoActivitiesError
@@ -39,6 +40,22 @@ RIEGEL_EXPONENT = 1.06
 
 # Default negative-split spread, as a percentage of target pace.
 DEFAULT_SPLIT_PCT = 2.0
+
+# Recommendations reflect recent fitness: metrics are computed over this many
+# weeks back from the most recent run. None means use the entire history.
+DEFAULT_WINDOW_WEEKS = 8
+
+
+def recent_runs(runs: list[Run], window_weeks: int | None) -> list[Run]:
+    """Runs within `window_weeks` of the most recent run (all if None).
+
+    Anchored on the latest run rather than wall-clock now, so the window is
+    deterministic and still meaningful after a break in training.
+    """
+    if window_weeks is None or not runs:
+        return list(runs)
+    cutoff = runs[-1].start_time - timedelta(weeks=window_weeks)
+    return [run for run in runs if run.start_time >= cutoff]
 
 
 def summarize_track(track: list[TrackPoint], distance_m: float, duration_s: float) -> TrackSummary:
@@ -142,20 +159,25 @@ def pace_trend(runs: list[Run]) -> float | None:
     return covariance / variance
 
 
-def recommend(runs: list[Run]) -> RunRecommendations:
-    """Build the full set of data-driven recommendations from run history."""
-    volume = weekly_volume_km(runs)
-    longest = max((r.distance_km for r in runs), default=0.0)
-    typical = sum(r.distance_km for r in runs) / len(runs) if runs else 0.0
+def recommend(
+    runs: list[Run], window_weeks: int | None = DEFAULT_WINDOW_WEEKS
+) -> RunRecommendations:
+    """Build data-driven recommendations from runs within the recency window."""
+    windowed = recent_runs(runs, window_weeks)
+    volume = weekly_volume_km(windowed)
+    longest = max((r.distance_km for r in windowed), default=0.0)
+    typical = sum(r.distance_km for r in windowed) / len(windowed) if windowed else 0.0
     return RunRecommendations(
         run_count=len(runs),
+        windowed_run_count=len(windowed),
+        window_weeks=window_weeks,
         weekly_volume_km=volume,
         weekly_target_km=volume * VOLUME_PROGRESSION,
         longest_km=longest,
         long_run_target_km=longest * LONG_RUN_PROGRESSION,
         typical_run_km=typical,
-        pace_bands=pace_bands(runs),
-        trend_min_km_per_week=pace_trend(runs),
+        pace_bands=pace_bands(windowed),
+        trend_min_km_per_week=pace_trend(windowed),
     )
 
 
@@ -205,15 +227,18 @@ def plan_pace(
     distance_km: float,
     effort: Effort,
     split_pct: float = DEFAULT_SPLIT_PCT,
+    window_weeks: int | None = DEFAULT_WINDOW_WEEKS,
 ) -> PacePlan:
     """Build a per-km pace plan for `distance_km` at the given effort.
 
+    Uses runs within the recency window so the plan reflects current fitness.
     Anchors on the effort's pace band at the athlete's average run distance,
     scales to the requested distance with the Riegel endurance model, then
     distributes a negative split: a linear ramp from `+split_pct%` slower on the
     first metre to `-split_pct%` faster on the last, whose distance-weighted mean
     equals the target pace (`split_pct=0` yields an even pace).
     """
+    runs = recent_runs(runs, window_weeks)
     bands = pace_bands(runs)
     if bands is None:
         raise NoActivitiesError("No usable pace data to plan from.")

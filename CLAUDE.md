@@ -96,6 +96,13 @@ single slow/hilly run's long tail of stops and walking would otherwise push the
 "easy" zone out to walking pace. Volume and long-run targets use the ~10% progression
 rule off recent load. Keep new metrics grounded in the athlete's own data.
 
+All recommendation metrics (bands, volume, trend, long-run target) are computed over a
+**recency window** — `analysis.recent_runs(runs, window_weeks)`, default
+`DEFAULT_WINDOW_WEEKS = 8`, anchored on the latest run (not wall-clock now) for
+determinism. This matters with deep histories: a 7-year archive would otherwise dilute
+weekly volume and flatten the trend. `recommend`/`pace` take `--weeks N` (`0` = all-time);
+`RunRecommendations` reports both `run_count` (total) and `windowed_run_count`.
+
 ## Code style
 
 - Full type hints everywhere; mypy strict. No `Any` — use `object` + `isinstance`
