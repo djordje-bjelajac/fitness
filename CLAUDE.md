@@ -77,6 +77,18 @@ knowledge stays in `adapters/strava_*` (stdlib `urllib`, no new deps). Strava re
 running cadence **per-leg** — the mapper doubles it to full steps/min. Adapter tests use
 inline JSON fixtures / stubbed `urlopen`, never the network.
 
+**Multi-sport archive (Stage 1).** `import` fetches activities of **all** types (not just
+runs) so the store is a faithful multi-sport archive; the run analytics read side stays
+run-only by filtering. The domain owns a provider-agnostic `ActivityType`
+(RUN/STRENGTH/FUNCTIONAL/MOBILITY/OTHER); the Strava-string→type mapping lives in
+`adapters/strava_activity_type.py` (`classify` is total — unknown → OTHER — and prefers
+`sport_type` over `type`). The API client fetches per-second **streams only for cardio
+types** (`is_cardio`, runs today) to bound API calls / 429 risk; non-cardio activities are
+still stored, just stream-less. `StravaJsonActivitySource.load()` classifies each stored
+payload and maps **only RUN** to `Run`, so `runs`/`recommend`/`pace` are unchanged. Note:
+the store predates this change (run-only), so non-run history arrives only via an explicit
+`import --full` backfill; incremental import picks up new non-runs going forward.
+
 CQS note: `import` is the only write/command. Keep command and query methods separate.
 
 ## Data

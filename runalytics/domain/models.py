@@ -12,6 +12,21 @@ class Effort(Enum):
     TEMPO = "tempo"
 
 
+class ActivityType(Enum):
+    """Provider-agnostic classification of a recorded training session.
+
+    The shared vocabulary for the multi-sport archive: the import side stores
+    every type, while the run analytics read side filters to `RUN`. `OTHER` is
+    the mandatory catch-all for unrecognised provider types.
+    """
+
+    RUN = "run"
+    STRENGTH = "strength"
+    FUNCTIONAL = "functional"
+    MOBILITY = "mobility"
+    OTHER = "other"
+
+
 @dataclass(frozen=True)
 class RunId:
     """Value object - generates UUID on construction."""

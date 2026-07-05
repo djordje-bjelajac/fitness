@@ -16,7 +16,7 @@ def test_import_new_persists_only_activities_not_already_stored() -> None:
     store = MagicMock(spec=ActivityStore)
     store.latest_start_time.return_value = None
     store.existing_ids.return_value = {"1"}
-    remote.fetch_run_activities.return_value = [_activity("1"), _activity("2")]
+    remote.fetch_activities.return_value = [_activity("1"), _activity("2")]
 
     result = ImportService(remote, store).import_new()
 
@@ -29,20 +29,20 @@ def test_import_new_incremental_uses_stored_watermark() -> None:
     store = MagicMock(spec=ActivityStore)
     store.latest_start_time.return_value = datetime(2026, 6, 1)
     store.existing_ids.return_value = set()
-    remote.fetch_run_activities.return_value = []
+    remote.fetch_activities.return_value = []
 
     ImportService(remote, store).import_new(full=False)
 
-    remote.fetch_run_activities.assert_called_once_with(datetime(2026, 6, 1))
+    remote.fetch_activities.assert_called_once_with(datetime(2026, 6, 1))
 
 
 def test_import_new_full_ignores_watermark() -> None:
     remote = MagicMock(spec=RemoteActivitySource)
     store = MagicMock(spec=ActivityStore)
     store.existing_ids.return_value = set()
-    remote.fetch_run_activities.return_value = []
+    remote.fetch_activities.return_value = []
 
     ImportService(remote, store).import_new(full=True)
 
-    remote.fetch_run_activities.assert_called_once_with(None)
+    remote.fetch_activities.assert_called_once_with(None)
     store.latest_start_time.assert_not_called()

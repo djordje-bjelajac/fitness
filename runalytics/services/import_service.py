@@ -29,7 +29,7 @@ class ImportService:
         are untouched and a re-run resumes from the latest stored start time.
         """
         since = None if full else self._store.latest_start_time()
-        fetched = self._remote.fetch_run_activities(since)
+        fetched = self._remote.fetch_activities(since)
         existing = self._store.existing_ids()
 
         imported = 0
