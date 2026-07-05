@@ -25,6 +25,16 @@ def test_classify_yoga_returns_mobility() -> None:
     assert classify("Yoga", None) == ActivityType.MOBILITY
 
 
+def test_classify_pilates_returns_mobility() -> None:
+    # Strava tags Pilates sport_type="Pilates" but coarse type="Workout".
+    assert classify("Pilates", "Workout") == ActivityType.MOBILITY
+
+
+def test_classify_physical_therapy_returns_strength() -> None:
+    # PT is resistance-based rehab; coarse type="Workout" must not win.
+    assert classify("PhysicalTherapy", "Workout") == ActivityType.STRENGTH
+
+
 def test_classify_unknown_type_returns_other() -> None:
     assert classify("Ride", None) == ActivityType.OTHER
     assert classify("Kitesurf", None) == ActivityType.OTHER
@@ -33,6 +43,11 @@ def test_classify_unknown_type_returns_other() -> None:
 def test_classify_prefers_sport_type_over_type() -> None:
     # sport_type is the newer, more granular field and wins over type.
     assert classify("WeightTraining", "Run") == ActivityType.STRENGTH
+
+
+def test_classify_unmapped_sport_type_ignores_type() -> None:
+    # A present-but-unmapped sport_type must NOT fall through to the coarse type.
+    assert classify("Kitesurf", "Run") == ActivityType.OTHER
 
 
 def test_classify_falls_back_to_type_when_sport_type_absent() -> None:

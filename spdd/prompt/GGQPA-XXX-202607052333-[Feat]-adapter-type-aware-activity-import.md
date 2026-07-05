@@ -166,26 +166,31 @@ frozenset. This is the lighter, more idiomatic shape for stateless mapping in th
 4. Constraints: pure `enum.Enum`; no I/O; no Strava strings; full type hints.
 
 ### O2 · (TDD) Create Adapter Classifier — `strava_activity_type` module
-1. Test first — `runalytics/adapters/test_strava_activity_type.py` (as built, 11 cases):
+1. Test first — `runalytics/adapters/test_strava_activity_type.py` (14 cases):
    - `test_classify_sport_type_run_returns_run`
    - `test_classify_trail_and_virtual_run_return_run`
    - `test_classify_weight_training_returns_strength`
    - `test_classify_hiit_and_crossfit_return_functional` (asserts Crossfit, HIIT, and Workout)
    - `test_classify_yoga_returns_mobility`
+   - `test_classify_pilates_returns_mobility`
+   - `test_classify_physical_therapy_returns_strength`
    - `test_classify_unknown_type_returns_other`
    - `test_classify_prefers_sport_type_over_type`
+   - `test_classify_unmapped_sport_type_ignores_type` (present-but-unmapped `sport_type` → OTHER)
    - `test_classify_falls_back_to_type_when_sport_type_absent`
    - `test_classify_missing_both_returns_other`
    - `test_classify_non_string_input_returns_other` (untyped-JSON guard)
    - `test_is_cardio_true_only_for_run` (Stage-1 scope)
 2. Implement `runalytics/adapters/strava_activity_type.py` — a **pure-function module** (not a class):
    - Module-level `_STRAVA_TO_ACTIVITY_TYPE: dict[str, ActivityType]` mapping
-     `Run/TrailRun/VirtualRun → RUN`; `WeightTraining → STRENGTH`;
-     `Workout/Crossfit/HighIntensityIntervalTraining → FUNCTIONAL`; `Yoga → MOBILITY`.
+     `Run/TrailRun/VirtualRun → RUN`; `WeightTraining/PhysicalTherapy → STRENGTH`;
+     `Workout/Crossfit/HighIntensityIntervalTraining → FUNCTIONAL`; `Yoga/Pilates → MOBILITY`.
    - Module-level `_CARDIO_TYPES: frozenset[ActivityType]` = `{RUN}`.
-   - `classify(sport_type: object, type: object) -> ActivityType`: iterate `(sport_type, type)` in
-     that precedence order, `isinstance`-narrowing each to `str`, returning the first that maps;
-     default `ActivityType.OTHER`. Total — never raises.
+   - `classify(sport_type: object, type: object) -> ActivityType`: **`sport_type` is authoritative
+     when it is a string** — map it, or return `OTHER` (do NOT fall through to `type`). Only when
+     `sport_type` is not a string is `type` consulted (map it, or `OTHER`). This prevents an unmapped
+     granular `sport_type` (e.g. `Pilates`/`PhysicalTherapy`, whose coarse `type` is `Workout`) from
+     being mis-coarsened. Total — never raises.
    - `is_cardio(activity_type: ActivityType) -> bool`: membership in `_CARDIO_TYPES`.
 3. Constraints: pure functions, no I/O, `object`+`isinstance` narrowing (mirror `_as_float`), no `Any`.
 
@@ -281,8 +286,9 @@ frozenset. This is the lighter, more idiomatic shape for stateless mapping in th
    MUST be updated in the same change; `bootstrap` wiring unchanged; no store schema change (raw JSON
    already carries `sport_type`).
 5. **Business-rule constraints:** every activity is classifiable — unknown/missing Strava type MUST
-   resolve to `ActivityType.OTHER`; classification MUST prefer `sport_type` and fall back to `type`;
-   the mapping is per-item within a mixed page.
+   resolve to `ActivityType.OTHER`. `sport_type` is authoritative when present (map it, else `OTHER`);
+   `type` is consulted ONLY when `sport_type` is absent — an unmapped-but-present `sport_type` MUST
+   NOT be coarsened via `type`. The mapping is per-item within a mixed page.
 6. **Exception-handling constraints:** adapter/library failures surface as `RunalyticsError`
    subclasses with clear messages exposing no sensitive internals; the CLI boundary renders them and
    exits non-zero; the classifier is total (never throws).
@@ -306,4 +312,4 @@ frozenset. This is the lighter, more idiomatic shape for stateless mapping in th
 | 4 | Import idempotent & incremental | O6 |
 | 5 | Domain purity (no Strava strings in domain, no new deps) | O1, O2, Norms 3/6 |
 | 6 | Delivered TDD-first, mypy/ruff clean | O2/O4/O5/O6 (tests-first), O7 |
-| 7 | HYROX/functional classified | O2 mapping (documented-vocabulary; empirically confirmed after `--full` backfill — Safeguard 8) |
+| 7 | HYROX/functional classified | O2 mapping — **empirically confirmed** by a 510-activity `--full` backfill: HYROX/functional logged as `HighIntensityIntervalTraining`(11)+`Workout`(1) → FUNCTIONAL; `WeightTraining`(68)+`PhysicalTherapy`(5) → STRENGTH; `Yoga`(52)+`Pilates`(6) → MOBILITY |
