@@ -12,7 +12,7 @@ console = Console()
 )
 @click.pass_context
 def import_cmd(ctx: click.Context, full: bool) -> None:
-    """Import running activities from Strava into the local store."""
+    """Import activities from Strava into the local store."""
     service = ctx.obj.import_service
     if service is None:
         console.print("[red]No Strava credentials configured. Run `runalytics auth` first.[/red]")
@@ -24,7 +24,8 @@ def import_cmd(ctx: click.Context, full: bool) -> None:
         console.print(f"[bold red]Error:[/] {e}")
         raise SystemExit(1) from e
 
+    activities = "activity" if result.imported == 1 else "activities"
     console.print(
-        f"[green]Imported {result.imported} new run(s)[/], "
+        f"[green]Imported {result.imported} new {activities}[/], "
         f"skipped {result.skipped} already present (fetched {result.fetched})."
     )
